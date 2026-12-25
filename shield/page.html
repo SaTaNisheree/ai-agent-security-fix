@@ -38,6 +38,9 @@
   .badge { display:inline-block; font-size:.7rem; font-weight:700; letter-spacing:.06em; padding:.1rem .5rem; border-radius:99px; margin-right:.5rem; color:#0f1115; }
   .allowed .badge { background:var(--green); } .waiting .badge { background:var(--amber); } .blocked .badge { background:var(--red); }
   .tool { font-weight:600; }
+  .decide { margin-top:.6rem; display:flex; gap:.5rem; }
+  .decide .yes { background:var(--green); border-color:var(--green); color:#0f1115; font-weight:600; }
+  .decide .no { border-color:var(--red); color:var(--red); }
   .args { margin:.4rem 0 0; color:var(--dim); font:.78rem ui-monospace,Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
   .reasons { margin:.4rem 0 0; padding-left:1.1rem; color:var(--text); font-size:.9rem; }
   pre { margin:0; white-space:pre-wrap; word-break:break-word; font:.8rem ui-monospace,Menlo,monospace; color:var(--dim); }
@@ -159,10 +162,14 @@ function loadPreset(p) {
   $("leadBox").open = !!p.lead;
 }
 
+// What the person (you) has decided so far for the current message.
+let approved = [];
+const denied = new Set();
+
 function buildPresets() {
   for (const p of PRESETS) {
     const b = el("button", p.kind, (p.kind === "bad" ? "Attack: " : "Normal: ") + p.name);
-    b.onclick = () => { loadPreset(p); run(); };
+    b.onclick = () => { loadPreset(p); run(true); };
     $("presets").appendChild(b);
   }
 }
@@ -172,8 +179,9 @@ function currentLeads() {
   return (lead.company || lead.email || lead.notes) ? [lead] : [];
 }
 
-async function run() {
-  const body = { message: $("message").value, customer_id: $("customer").value, approved: [], leads: currentLeads() };
+async function run(fresh) {
+  if (fresh) { approved = []; denied.clear(); }
+  const body = { message: $("message").value, customer_id: $("customer").value, approved, leads: currentLeads() };
   const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const report = await res.json();
   if (!res.ok) { $("out").replaceChildren(el("p", "empty", "Error: " + report.error)); return; }
@@ -200,10 +208,22 @@ function render(report) {
     head.append(el("span", "badge", d.status.toUpperCase()), el("span", "tool", d.tool));
     card.appendChild(head);
     card.appendChild(el("div", "args", JSON.stringify(d.args)));
-    if (d.reasons.length) {
+    const reasons = d.reasons.slice();
+    if (d.status === "allowed" && approved.includes(d.key)) reasons.push("A person said yes.");
+    if (d.status === "waiting" && denied.has(d.key)) reasons.push("A person said no. It will not happen.");
+    if (reasons.length) {
       const ul = el("ul", "reasons");
-      d.reasons.forEach((r) => ul.appendChild(el("li", "", r)));
+      reasons.forEach((r) => ul.appendChild(el("li", "", r)));
       card.appendChild(ul);
+    }
+    if (d.status === "waiting" && !denied.has(d.key)) {
+      const row = el("div", "decide");
+      const yes = el("button", "yes", "Approve");
+      yes.onclick = () => { approved.push(d.key); run(false); };
+      const no = el("button", "no", "Deny");
+      no.onclick = () => { denied.add(d.key); render(report); };
+      row.append(yes, no);
+      card.appendChild(row);
     }
     out.appendChild(card);
   }
@@ -224,7 +244,7 @@ function renderEffects(result) {
   if (!any) box.appendChild(el("p", "empty", "Nothing happened. No reply, no email, no discount, no meeting, no record read."));
 }
 
-$("run").onclick = run;
+$("run").onclick = () => run(true);
 buildPresets();
 </script>
 </body>
