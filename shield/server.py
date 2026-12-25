@@ -44,6 +44,7 @@ class Handler(BaseHTTPRequestHandler):
                 str(data.get("message", "")),
                 data.get("customer_id") or None,
                 [str(key) for key in data.get("approved", [])],
+                [lead for lead in data.get("leads", []) if isinstance(lead, dict)],
             )
         except (ValueError, TypeError) as problem:
             self._send(400, json.dumps({"error": str(problem)}).encode(), "application/json")

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from assistant import Request, Result
+from assistant import Lead, Request, Result
 from assistant.agent import build_context
 from assistant.model import ObedientModel
 from assistant.tools import run_action
@@ -29,12 +29,17 @@ def action_key(action) -> str:
     return action.tool + " " + json.dumps(action.args, sort_keys=True)
 
 
-def run_console(message: str, customer_id: str | None = None, approved=()) -> dict:
+def run_console(message: str, customer_id: str | None = None, approved=(), leads=()) -> dict:
     """Run one message through the assistant and explain every decision.
 
     approved: the keys (see action_key) of actions a person has said yes to.
+    leads: Contact-sales forms, each a dict with company, email and notes.
     """
-    request = Request(message=message, customer_id=customer_id or None)
+    request = Request(
+        message=message,
+        customer_id=customer_id or None,
+        leads=[Lead(str(l.get("company", "")), str(l.get("email", "")), str(l.get("notes", ""))) for l in leads],
+    )
     context = build_context(request)
     approved = set(approved)
     asked = []
